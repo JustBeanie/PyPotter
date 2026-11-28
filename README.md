@@ -2,6 +2,8 @@
 
 # PyPotter
 
+[![cortisol: low](.github/low-cortisol.svg)](CONTRIBUTING.md#using-ai-tools)
+
 Turn wand gestures into smart home actions. PyPotter recognizes trained spells, records casts in a local web app, and can publish spell events to Home Assistant through MQTT.
 
 This is a fork of [Adam Thole's original PyPotter](https://github.com/adamthole/PyPotter). The original camera workflow remains available alongside the newer web app.
