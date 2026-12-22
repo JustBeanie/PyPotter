@@ -2,7 +2,9 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-MAX_IMAGE_BASE64_LENGTH = 6_000_000
+# Covers the largest configurable image (20 MiB) as a data URL. The configured
+# image and request body limits still apply.
+MAX_IMAGE_BASE64_LENGTH = 28_000_000
 
 
 class RecognitionRequest(BaseModel):

@@ -1,6 +1,25 @@
 services:
   mqtt:
     image: eclipse-mosquitto:2
+    # Build the password file from the credentials PyPotter uses. With none set,
+    # the broker starts but refuses every client.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        passwords=/mosquitto/data/passwords
+        rm -f "$$passwords"
+        touch "$$passwords"
+        chmod 600 "$$passwords"
+        if [ -n "$$MQTT_USERNAME" ] && [ -n "$$MQTT_PASSWORD" ]; then
+          mosquitto_passwd -b "$$passwords" "$$MQTT_USERNAME" "$$MQTT_PASSWORD"
+        fi
+        chown mosquitto:mosquitto "$$passwords"
+        exec mosquitto -c /mosquitto/config/mosquitto.conf
+    environment:
+      MQTT_USERNAME: "${PYPOTTER_MQTT_USERNAME:-}"
+      MQTT_PASSWORD: "${PYPOTTER_MQTT_PASSWORD:-}"
     ports:
       - "${MQTT_BIND_ADDRESS:-127.0.0.1}:1883:1883"
     volumes:
@@ -20,6 +39,7 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     environment:
+      PYPOTTER_ENVIRONMENT: "${PYPOTTER_ENVIRONMENT:-development}"
       PYPOTTER_API_TOKEN: "${PYPOTTER_API_TOKEN:-}"
       PYPOTTER_ENABLE_HOME_ASSISTANT: "${PYPOTTER_ENABLE_HOME_ASSISTANT:-false}"
       PYPOTTER_HOME_ASSISTANT_URL: "${PYPOTTER_HOME_ASSISTANT_URL:-}"
@@ -41,6 +61,8 @@ services:
       PYPOTTER_MAX_IMAGE_BYTES: "${PYPOTTER_MAX_IMAGE_BYTES:-4194304}"
       PYPOTTER_MAX_IMAGE_PIXELS: "${PYPOTTER_MAX_IMAGE_PIXELS:-4000000}"
       PYPOTTER_MAX_IMAGE_DIMENSION: "${PYPOTTER_MAX_IMAGE_DIMENSION:-4096}"
+      PYPOTTER_RATE_LIMIT_REQUESTS: "${PYPOTTER_RATE_LIMIT_REQUESTS:-30}"
+      PYPOTTER_RATE_LIMIT_WINDOW_SECONDS: "${PYPOTTER_RATE_LIMIT_WINDOW_SECONDS:-60}"
     stop_grace_period: 20s
     volumes:
       - pypotter-data:/data

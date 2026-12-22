@@ -21,7 +21,7 @@ This is a fork of [Adam Thole's original PyPotter](https://github.com/adamthole/
 
 ## Run locally
 
-You need Python 3.12, 3.13, or 3.14 and [uv](https://docs.astral.sh/uv/). Python 3.14 is the primary runtime.
+You need Python 3.12 through 3.15 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync --extra dev
@@ -70,8 +70,10 @@ The automation can control a Home Assistant entity or send an [`mqtt.publish` ac
 An event looks like this:
 
 ```json
-{"spell":"incendio","confidence":1.0,"source":"spell","created_at":"2026-01-01T00:00:00+00:00"}
+{"id":42,"spell":"incendio","confidence":1.0,"source":"spell","created_at":"2026-01-01T00:00:00+00:00"}
 ```
+
+Events use QoS 1, so a dropped connection can deliver one twice. Use `id` to ignore repeats.
 
 To watch events directly, subscribe to `pypotter/#` with an MQTT client. For example, with `mosquitto_sub`:
 
@@ -79,7 +81,7 @@ To watch events directly, subscribe to `pypotter/#` with an MQTT client. For exa
 mosquitto_sub -h your-broker-host -p 1883 -u your-username -P your-password -t 'pypotter/#' -v
 ```
 
-The Compose project includes an Eclipse Mosquitto broker for local development. Its host port binds to `127.0.0.1:1883` by default. Configure broker credentials or point PyPotter at an existing authenticated broker, and connect Home Assistant to that same broker. Broker data lives in the `mqtt-data` volume.
+The Compose project includes an Eclipse Mosquitto broker for local development. Its host port binds to `127.0.0.1:1883` by default. The broker accepts the `PYPOTTER_MQTT_USERNAME` and `PYPOTTER_MQTT_PASSWORD` you set in `.env`, and refuses every client until both are set. Use the same credentials in Home Assistant, or point PyPotter at an existing authenticated broker. Broker data lives in the `mqtt-data` volume.
 
 ## Use Docker
 
@@ -115,6 +117,8 @@ The original entry point is still available:
 python PyPotter.py [video source] [Home Assistant URL] [API token] [remove background] [show windows] [training] [debug FPS]
 ```
 
+PyPotter installs the headless OpenCV build, which cannot open windows, so the script continues without previews. To see them, replace `opencv-python-headless` with `opencv-python` in your environment.
+
 The historical `PyPotter`, `HassApi`, and `CountsPerSec` modules remain importable. For the modern CLI:
 
 ```bash
@@ -126,7 +130,7 @@ The FastAPI application factory is `pypotter.api.app:create_app`. Health checks 
 
 Copy [`.env.example`](.env.example) to `.env` to configure PyPotter. Settings use the `PYPOTTER_` prefix. Home Assistant REST calls and MQTT publishing are disabled by default.
 
-The original project has a `Training/` image corpus and no database format. `pypotter migrate` creates the SQLite schema without changing those images. Back up an existing database before migration; `pypotter.migration.backup_database` creates a timestamped copy.
+The original project has a `Training/` image corpus and no database format. `pypotter migrate` creates or updates the SQLite schema without changing those images or existing cast history. Back up an existing database before migration; `pypotter.migration.backup_database` creates a timestamped copy.
 
 ## Project notes
 
@@ -139,7 +143,7 @@ The original project has a `Training/` image corpus and no database format. `pyp
 | FastAPI adapters | `pypotter/api` |
 | React and TypeScript client | `frontend/` |
 
-The web release is local and unauthenticated. Use it on a trusted machine or network. It does not stream the camera in the browser. The original OpenCV pipeline needs a camera-capable host and GUI support when preview windows are enabled.
+The web release is local and has no authentication until you set `PYPOTTER_API_TOKEN`. Use it on a trusted machine or network. It does not stream the camera in the browser. The original OpenCV pipeline needs a camera-capable host and GUI support when preview windows are enabled.
 
 ### Development
 
@@ -149,7 +153,7 @@ uv run ruff format .
 uv run ruff check .
 uv run mypy pypotter
 uv run pytest --cov
-cd frontend && npm install && npm run typecheck && npm test && npm run build
+cd frontend && pnpm install --frozen-lockfile && pnpm run typecheck && pnpm test && pnpm run build
 ```
 
 GitHub Actions checks Python 3.12–3.15, frontend typechecking/build/tests, OpenAPI drift, package build, and a Docker smoke workflow. Pull requests need no secrets. CI uses least-privilege permissions and cancels superseded runs. After all checks pass on a push to `master`, CI publishes `ghcr.io/justbeanie/pypotter:latest` and a `sha-<commit>` tag. A `v*` release tag runs the same checks and publishes a matching versioned image.

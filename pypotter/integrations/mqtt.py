@@ -4,6 +4,7 @@ import ipaddress
 import json
 import logging
 import socket
+import time
 from threading import Lock
 from typing import Any
 
@@ -12,6 +13,7 @@ import paho.mqtt.client as mqtt
 from pypotter.domain.models import KNOWN_SPELLS, Recognition
 
 logger = logging.getLogger("pypotter.mqtt")
+CONNECT_WARNING_SECONDS = 300
 
 
 def _is_loopback_host(host: str) -> bool:
@@ -46,6 +48,21 @@ def configure_client(
     if tls:
         client.tls_set()
     client.max_queued_messages_set(32)
+    log_connection_failures(client, host)
+
+
+def log_connection_failures(client: mqtt.Client, host: str) -> None:
+    """Paho retries silently, so warn at most every few minutes."""
+    last_warning = float("-inf")
+
+    def on_connect_fail(client: mqtt.Client, userdata: Any) -> None:
+        nonlocal last_warning
+        now = time.monotonic()
+        if now - last_warning >= CONNECT_WARNING_SECONDS:
+            last_warning = now
+            logger.warning("Cannot reach the MQTT broker at %s; retrying", host)
+
+    client.on_connect_fail = on_connect_fail
 
 
 def build_discovery_payload(

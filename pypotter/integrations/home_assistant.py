@@ -32,4 +32,8 @@ class HomeAssistantClient:
             allow_redirects=False,
         )
         response.raise_for_status()
+        if response.is_redirect:
+            raise requests.HTTPError(
+                "Home Assistant redirected the request. Use its final URL.", response=response
+            )
         return response.json() if response.content else {}
