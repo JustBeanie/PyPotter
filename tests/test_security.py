@@ -91,7 +91,12 @@ def test_home_assistant_url_policy_and_redirects(monkeypatch):
         return type(
             "Response",
             (),
-            {"content": b"", "raise_for_status": lambda self: None, "json": lambda self: {}},
+            {
+                "content": b"",
+                "is_redirect": False,
+                "raise_for_status": lambda self: None,
+                "json": lambda self: {},
+            },
         )()
 
     monkeypatch.setattr("pypotter.integrations.home_assistant.requests.post", fake_post)

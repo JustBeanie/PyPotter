@@ -75,7 +75,6 @@ class SpellProcessor:
         self.max_image_dimension = max_image_dimension
         self._lock = RLock()
         self._sample_cache: list | None = None
-        self._cache_includes_mistakes = False
 
     def spells(self) -> list[str]:
         from pypotter.services.training import TrainingCatalog
@@ -104,13 +103,11 @@ class SpellProcessor:
             raise ProcessingError("Provide a spell name or a base64-encoded wand image.")
         return self.classify(self.decode_image(image_base64))
 
-    def _load_batches(self, include_mistakes: bool = False):
+    def _load_batches(self):
         cv2 = opencv()
         import numpy as np
 
-        names = self.spells()
-        if include_mistakes:
-            names.append("mistakes")
+        names = [*self.spells(), "mistakes"]
         batch = np.empty((BATCH_SIZE, SAMPLE_SIZE**2), dtype=np.uint8)
         labels: list[str] = []
         for name in sorted(names):
@@ -140,17 +137,18 @@ class SpellProcessor:
             query = cv2.resize(decoded, (SAMPLE_SIZE, SAMPLE_SIZE)).reshape(-1)
             closest: list[tuple[int, str]] = []
             with self._lock:
-                cache = (
-                    self._sample_cache
-                    if include_mistakes == self._cache_includes_mistakes
-                    else None
-                )
-                batches = cache if cache is not None else self._load_batches(include_mistakes)
+                # Camera and web requests share one cache that includes rejected gestures.
+                cache = self._sample_cache
+                batches = cache if cache is not None else self._load_batches()
                 building: list | None = [] if cache is None else None
                 for samples, labels in batches:
                     difference = np.subtract(samples, query, dtype=np.int16)
                     distances = np.square(difference, dtype=np.int32).sum(axis=1, dtype=np.int32)
-                    candidates = sorted(zip(distances.tolist(), labels, strict=True))[:5]
+                    candidates = sorted(
+                        (distance, label)
+                        for distance, label in zip(distances.tolist(), labels, strict=True)
+                        if include_mistakes or label != "mistakes"
+                    )[:5]
                     closest = list(merge(closest, candidates))[:5]
                     if building is not None:
                         if len(building) == CACHED_BATCHES:
@@ -159,7 +157,6 @@ class SpellProcessor:
                             building.append((samples, labels))
                 if cache is None:
                     self._sample_cache = building
-                    self._cache_includes_mistakes = include_mistakes
             if not closest:
                 raise ProcessingError("No trained images were found in the training directory.")
             votes: dict[str, float] = {}

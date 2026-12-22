@@ -17,6 +17,7 @@ from pypotter.persistence.repositories import RecognitionRepository
 from pypotter.services.processor import ProcessingError, SpellProcessor
 
 router = APIRouter()
+MAX_SQLITE_INTEGER = 2**63 - 1
 
 
 def _response(record) -> RecognitionResponse:
@@ -131,6 +132,8 @@ def get_recognition(recognition_id: int, request: Request):
 
     from pypotter.persistence.models import RecognitionRecord
 
+    if abs(recognition_id) > MAX_SQLITE_INTEGER:
+        raise HTTPException(status_code=404, detail="Recognition not found.")
     with request.app.state.session_factory() as session:
         record = session.scalar(
             select(RecognitionRecord).where(RecognitionRecord.id == recognition_id)

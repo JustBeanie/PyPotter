@@ -95,6 +95,15 @@ def render_path(cv2, path, frame_shape):
 
 
 
+def windows_available(cv2):
+    try:
+        cv2.namedWindow("Original")
+    except cv2.error:
+        logger.warning("This OpenCV build cannot show windows; continuing without previews")
+        return False
+    return True
+
+
 def submit_gesture(url, token, encoded):
     try:
         response = requests.post(
@@ -161,12 +170,14 @@ def main(argv=None):
     uploader = ThreadPoolExecutor(max_workers=1) if args.pypotter_url else None
     upload = None
     show_windows = args.preview if uploader else args.show_windows == "True"
+    show_windows = show_windows and windows_available(cv2)
     remove_background = args.remove_background == "True" and not args.no_background
     background = cv2.createBackgroundSubtractorMOG2() if remove_background else None
     capture = None
     frame_count = 0
     report_at = time.monotonic() + 1
     retry_delay = 1
+    camera_lost = False
     try:
         while True:
             if capture is None:
@@ -176,12 +187,19 @@ def main(argv=None):
                 capture.release()
                 capture = None
                 tracker.reset()
+                if not camera_lost:
+                    # The source may be a stream URL with credentials, so do not log it.
+                    logger.warning("Cannot read the camera; retrying")
+                    camera_lost = True
                 if show_windows and cv2.waitKey(1) == 27:
                     break
                 time.sleep(retry_delay)
                 retry_delay = min(retry_delay * 2, 8)
                 continue
 
+            if camera_lost:
+                logger.warning("Camera is available")
+                camera_lost = False
             retry_delay = 1
             cv2.flip(frame, 1, frame)
             if show_windows:
@@ -220,6 +238,13 @@ def main(argv=None):
                                 logger.warning("Could not save camera training example")
                         if result.spell != "mistakes":
                             hass.TriggerAutomation(f"automation.wand_{result.spell}")
+                    except requests.RequestException as exc:
+                        # Request errors can quote the Authorization header.
+                        logger.warning(
+                            "Home Assistant did not accept the spell (%s, HTTP %s)",
+                            type(exc).__name__,
+                            getattr(exc.response, "status_code", "none"),
+                        )
                     except (ProcessingError, OSError) as exc:
                         logger.warning("Camera spell failed: %s", exc)
                 if show_windows:

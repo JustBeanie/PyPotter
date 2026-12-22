@@ -21,9 +21,13 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "recognize":
         from pypotter.config import get_settings
-        from pypotter.services.processor import SpellProcessor
+        from pypotter.services.processor import ProcessingError, SpellProcessor
 
-        result = SpellProcessor(get_settings().training_dir).process(args.spell)
+        try:
+            result = SpellProcessor(get_settings().training_dir).process(args.spell)
+        except ProcessingError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
         print(json.dumps(result.__dict__, default=str))
         return 0
     if args.command == "web":
@@ -35,18 +39,12 @@ def main(argv: list[str] | None = None) -> int:
             print(str(exc), file=sys.stderr)
             return 2
     if args.command == "migrate":
-        from alembic import command
-        from alembic.config import Config
-
         from pypotter.config import get_settings
+        from pypotter.migration import upgrade_database
 
         settings = get_settings()
         settings.data_dir.mkdir(parents=True, exist_ok=True)
-        config = Config("alembic.ini")
-        config.set_main_option(
-            "sqlalchemy.url", settings.resolved_database_url().replace("%", "%%")
-        )
-        command.upgrade(config, "head")
+        upgrade_database(settings.resolved_database_url())
         print(f"Initialized {settings.resolved_database_url()}")
         return 0
     build_parser().print_help()

@@ -3,6 +3,7 @@ import shutil
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -21,17 +22,42 @@ from pypotter.services.processor import SpellProcessor
 logger = logging.getLogger("pypotter.api")
 
 
+def bundled_training() -> Path | None:
+    """Find the starter corpus in an installed package or a source checkout."""
+    package = Path(__file__).resolve().parents[1]
+    for candidate in (package / "training_seed", package.parent / "Training"):
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def seed_training(training_dir: Path) -> None:
+    """Copy missing starter spells, exposing each one only when it is complete."""
+    bundled = bundled_training()
+    if bundled is None:
+        logger.warning("No bundled training images were found; train a spell before recognition")
+        return
+    if bundled == training_dir.resolve():
+        return
+    training_dir.mkdir(parents=True, exist_ok=True)
+    missing = [
+        name
+        for name in (*KNOWN_SPELLS, "mistakes")
+        if (bundled / name).is_dir() and not (training_dir / name).exists()
+    ]
+    if not missing:
+        return
+    with TemporaryDirectory(prefix=".seed-", dir=training_dir) as staging:
+        for name in missing:
+            staged = Path(staging) / name
+            shutil.copytree(bundled / name, staged)
+            staged.rename(training_dir / name)
+
+
 def create_app(settings: Settings | None = None, *, ui_enabled: bool = True) -> FastAPI:
     settings = settings or get_settings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
-    bundled_training = Path(__file__).resolve().parents[2] / "Training"
-    if bundled_training.is_dir() and bundled_training.resolve() != settings.training_dir.resolve():
-        settings.training_dir.mkdir(parents=True, exist_ok=True)
-        for name in (*KNOWN_SPELLS, "mistakes"):
-            source = bundled_training / name
-            target = settings.training_dir / name
-            if source.is_dir() and not target.exists():
-                shutil.copytree(source, target)
+    seed_training(settings.training_dir)
     engine = make_engine(settings.resolved_database_url())
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)

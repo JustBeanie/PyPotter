@@ -67,3 +67,26 @@ def test_invalid_training_batch_does_not_create_a_spell(client):
     )
     assert response.status_code == 422
     assert "bad" not in client.get("/api/v1/spells").json()
+
+
+def test_recognition_id_beyond_the_database_range_is_not_found(client):
+    response = client.get("/api/v1/recognitions/99999999999999999999")
+    assert response.status_code == 404
+
+
+def test_configured_image_limit_is_accepted_by_the_request_schema(tmp_path):
+    settings = Settings(
+        data_dir=tmp_path,
+        training_dir=tmp_path / "Training",
+        max_image_bytes=10 * 1024 * 1024,
+        max_request_body_bytes=20 * 1024 * 1024,
+    )
+    image = np.zeros((50, 50), dtype=np.uint8)
+    cv2.line(image, (5, 40), (40, 5), 255, 4)
+    encoded = cv2.imencode(".png", image)[1].tobytes()
+    # Decoders ignore data after the image, so this only makes the upload large.
+    sample = base64.b64encode(encoded + bytes(6 * 1024 * 1024)).decode("ascii")
+    response = TestClient(create_app(settings)).post(
+        "/api/v1/recognitions", json={"image_base64": sample}
+    )
+    assert response.status_code == 201

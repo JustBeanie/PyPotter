@@ -4,7 +4,7 @@
       "CameraRecognitionRequest": {
         "properties": {
           "image_base64": {
-            "maxLength": 6000000,
+            "maxLength": 28000000,
             "minLength": 1,
             "title": "Image Base64",
             "type": "string"
@@ -85,7 +85,7 @@
           "image_base64": {
             "anyOf": [
               {
-                "maxLength": 6000000,
+                "maxLength": 28000000,
                 "type": "string"
               },
               {

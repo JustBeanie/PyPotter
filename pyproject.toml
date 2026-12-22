@@ -40,6 +40,9 @@ pypotter = "pypotter.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["pypotter"]
 
+[tool.hatch.build.targets.wheel.force-include]
+Training = "pypotter/training_seed"
+
 [tool.hatch.build.targets.sdist]
 exclude = ["/.uv-cache", "/.venv", "/.venv312", "/dist", "/.pytest-tmp"]
 

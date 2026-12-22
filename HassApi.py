@@ -13,8 +13,8 @@ class HassApi:
     """ Home Assistant REST API Calls """
 
     def __init__(self, url, token):
-        self.url = url
-        self.token = token
+        self.url = url.rstrip("/")
+        self.token = token.strip()
         
     def TriggerAutomation(self, name):
         url = self.url + "/api/services/automation/trigger"
@@ -26,6 +26,10 @@ class HassApi:
             url, json=payload, headers=headers, timeout=(3, 5), allow_redirects=False
         )
         response.raise_for_status()
+        if response.is_redirect:
+            raise requests.HTTPError(
+                "Home Assistant redirected the request. Use its final URL.", response=response
+            )
 
     def TurnOnLight(self, name, color):
         url = self.url + "/api/services/light/turn_on"

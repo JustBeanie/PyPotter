@@ -192,7 +192,9 @@ class EdgeController:
             self.client.loop_start()
             while True:
                 with self.condition:
-                    self.condition.wait_for(self._work_pending)
+                    # A signal can land just before the wait begins, and Python 3.12 on
+                    # Windows does not run handlers during an untimed wait.
+                    self.condition.wait_for(self._work_pending, timeout=0.5)
                     if self.stopping:
                         break
                     target, self.target = self.target, None
